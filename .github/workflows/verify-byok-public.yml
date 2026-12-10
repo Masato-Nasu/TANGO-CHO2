@@ -1,0 +1,36 @@
+name: Verify public TANGO-CHO2 BYOK release
+on:
+  push:
+    branches: [audit/byok-public-20261210]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c8d5b3ab09ca815bbf8592a065bd29282d753519
+          persist-credentials: false
+      - name: Compare reviewed public files without any user data
+        run: |
+          python3 - <<'PY'
+          import urllib.request, time
+          from pathlib import Path
+          base='https://masato-nasu.github.io/TANGO-CHO2/'
+          files=['index.html','script.js?v=48.0.12','api-response-fix.js?v=48.0.9','tangocho2-notifications.js?v=0.4.3','tangocho2-backup.js?v=0.13.1','service-worker.js?v=0.42.10']
+          for attempt in range(12):
+              try:
+                  for name in files:
+                      r=urllib.request.Request(base+name,headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(r,timeout=15) as res:
+                          assert res.status==200 and res.geturl()==base+name
+                          assert res.read()==Path(name.split('?')[0]).read_bytes(),name
+                  print('ALL_REVIEWED_PUBLIC_ASSETS_MATCH')
+                  break
+              except Exception as e:
+                  print('PUBLIC_RELEASE_NOT_YET_VERIFIED',type(e).__name__)
+                  if attempt==11:raise
+                  time.sleep(5)
+          PY
