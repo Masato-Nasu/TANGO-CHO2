@@ -431,3 +431,7 @@ Wi-Fi接続を判定できる端末では、アプリを開くと選択中の目
 文法参照：[Cambridge make](https://dictionary.cambridge.org/grammar/british-grammar/make)、[have something done](https://dictionary.cambridge.org/grammar/british-grammar/have-something-done)、[get](https://dictionary.cambridge.org/grammar/british-grammar/get)、[let](https://dictionary.cambridge.org/grammar/british-grammar/let)。問題文は独自に作成しています。
 
 </details>
+
+### BYOK通信と端末保存の注意
+OpenAI APIへの直接通信はHTTPSの固定URLのみを使用し、リダイレクト、Cookie送信、HTTPキャッシュ、リファラーを拒否します。プロバイダーの生エラー文をそのまま表示しません。通知登録用の管理トークンも検証済みの配信元以外には送信しません。PWAはAuthorization付きリクエストやアプリ範囲外をキャッシュしません。JSONインポートは32MiBまでです。
+既存のAPIキー保存先は旧TANGO-CHOと共有しているため、互換性維持のため今回の更新では変更していません。IndexedDBおよび旧localStorageの保存は暗号化された秘密保管庫ではなく、同一オリジン内のスクリプトからアクセスされ得ます。共有端末での使用は避け、不要なキーは利用者が削除してください。端末の学習記録・通知登録はこの改修で変更しません。

@@ -202,7 +202,10 @@
     ev.stopImmediatePropagation();
     const file = ev.target.files?.[0];
     if (!file) return;
-    try { await restore(JSON.parse(await file.text()), true); }
+    try {
+      if (file.size > 32 * 1024 * 1024) throw new Error('バックアップは32MB以下のJSONを選んでください。');
+      await restore(JSON.parse(await file.text()), true);
+    }
     catch (e) { message(e.message || 'JSONを読み込めませんでした。'); }
     finally { ev.target.value = ''; }
   },true);
