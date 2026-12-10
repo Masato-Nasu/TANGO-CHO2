@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check && npm test
+      - run: npm run check && npm test && node --test runtime.test.mjs
       - name: Audit residual vulnerabilities
         if: always()
         run: npm audit --audit-level=high --ignore-scripts --registry=https://registry.npmjs.org

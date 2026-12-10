@@ -74,7 +74,11 @@ export async function send(sub,env,slot,transport=fetch) {
   if(!validSubscription(sub))throw new Error('Invalid push subscription');
   const options={TTL:1800,urgency:'normal',topic:'tc2-commute',vapidDetails:{subject:env.VAPID_SUBJECT,publicKey:env.VAPID_PUBLIC_KEY,privateKey:env.VAPID_PRIVATE_KEY}};
   const details=webpush.generateRequestDetails(sub,JSON.stringify({slot}),options);
-  return transport(details.endpoint,{method:details.method,headers:details.headers,body:details.body,redirect:'error'});
+  // The production compatibility date predates support for redirect:'error'.
+  // 'manual' plus explicit rejection is fail-closed and does not forward credentials.
+  const response=await transport(details.endpoint,{method:details.method,headers:details.headers,body:details.body,redirect:'manual'});
+  if(response.status>=300&&response.status<400)throw new Error('Push redirect rejected');
+  return response;
 }
 export async function deliver(env,timestamp,transport=fetch) {
   const slot=notificationSlot(timestamp);if(!slot)return;
