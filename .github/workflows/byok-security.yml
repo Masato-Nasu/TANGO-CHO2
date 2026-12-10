@@ -22,5 +22,4 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
           node_modules/.bin/playwright install --with-deps chromium
-          node tests/part5-schema.cjs
-          node tests/backup.cjs
+          node tests/byok-browser.cjs

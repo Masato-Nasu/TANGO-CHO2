@@ -79,7 +79,7 @@ self.addEventListener("fetch", (event) => {
     if (isNav) {
       try {
         const fresh = await fetch(event.request, { cache: "no-store" });
-        if (fresh && cacheable(fresh)) await cache.put("./index.html", fresh.clone());
+        if (fresh && cacheable(fresh)) await cache.put("./index.html", fresh.clone()).catch(() => {});
         return fresh;
       } catch (_) {
         return (await cache.match("./index.html")) || Response.error();
@@ -89,7 +89,7 @@ self.addEventListener("fetch", (event) => {
     if (isAppCode) {
       try {
         const fresh = await fetch(event.request, { cache: "no-store" });
-        if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone());
+        if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone()).catch(() => {});
         return fresh;
       } catch (_) {
         return (await cache.match(event.request)) || Response.error();
@@ -101,7 +101,7 @@ self.addEventListener("fetch", (event) => {
 
     try {
       const fresh = await fetch(event.request);
-      if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone());
+      if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone()).catch(() => {});
       return fresh;
     } catch (_) {
       return Response.error();
