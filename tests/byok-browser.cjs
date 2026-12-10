@@ -62,7 +62,7 @@ const fixture='test-only-fixture-key';
   await p.evaluate(()=>fetch('private.json').then(r=>r.text()));
   const keys=await p.evaluate(async()=>{const c=await caches.open('tango-cho2-cache-v0.42.10');return (await c.keys()).map(r=>r.url);});
   assert(!keys.some(k=>k.includes('private.json')));
-  assert(keys.some(k=>k===url+'index.html'));assert(keys.some(k=>k===url));
+  assert(keys.some(k=>k===url+'index.html'), 'Missing canonical shell; local fixture cache paths: '+keys.map(k=>new URL(k).pathname).join(', '));assert(keys.some(k=>k===url));
   await offline.setOffline(true);await p.goto(url);await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-tc2-boot'));assert.equal(await p.title(),'TANGO-CHO2');
   await offline.close();
   console.log('PASS: real PWA cache excludes private requests; current app opens offline');

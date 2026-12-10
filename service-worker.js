@@ -40,7 +40,8 @@ const CORE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(CORE_ASSETS);
+    const scope = self.registration.scope;
+    await cache.addAll(CORE_ASSETS.map(asset => new Request(new URL(asset, scope).href, {credentials:"omit",cache:"reload"})));
     await self.skipWaiting();
   })());
 });
@@ -60,6 +61,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   // Only cache known public app assets, including the dynamically loaded study modules.
   const relative = url.pathname.slice(scope.pathname.length);
+  const shell = relative === "" || relative === "index.html" ? "index.html" : relative === "share-target.html" ? "share-target.html" : null;
   const publicAsset = CORE_ASSETS.some(asset => {
     const known = new URL(asset, scope);
     return known.pathname === url.pathname && known.search === url.search;
@@ -67,23 +69,27 @@ self.addEventListener("fetch", (event) => {
   const cacheable = response => response.ok && !response.redirected &&
     !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "") &&
     !response.headers.has("Authorization") && !response.headers.has("Set-Cookie");
-  if (!publicAsset) return;
-
   const accept = event.request.headers.get("accept") || "";
   const isNav = event.request.mode === "navigate" || accept.includes("text/html");
   const isAppCode = url.origin === self.location.origin && /\.(?:js|css|json|svg)$/.test(url.pathname);
+  if (!publicAsset && !(isNav && shell)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    if (isNav) {
-      try {
-        const fresh = await fetch(event.request, { cache: "no-store" });
-        if (fresh && cacheable(fresh)) await cache.put("./index.html", fresh.clone()).catch(() => {});
-        return fresh;
-      } catch (_) {
-        return (await cache.match("./index.html")) || Response.error();
+    if (isNav && shell) {
+      const canonical = new URL(shell, scope).href;
+      // Shared text stays in the navigation URL; never cache or send its query to the server.
+      if (shell === "share-target.html") {
+        const cached = await cache.match(canonical);
+        if (cached) return cached;
       }
+      try {
+        const fresh = await fetch(canonical, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (fresh && cacheable(fresh)) await cache.put(canonical, fresh.clone()).catch(() => {});
+        if (fresh && fresh.ok) return fresh;
+      } catch (_) {}
+      return (await cache.match(canonical)) || (shell === "index.html" && await cache.match(scope.href)) || Response.error();
     }
 
     if (isAppCode) {
