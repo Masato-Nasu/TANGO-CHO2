@@ -708,12 +708,11 @@ function __parseAiJson(text) {
 }
 
 function __openAiErrorMessage(status, data, text) {
-  const detail = data?.error?.message || data?.message || text || "";
   if (status === 401) return "APIキーが正しくありません。AI設定を確認してください。";
   if (status === 403) return "このAPIキーではモデルを利用できません。権限またはモデル名を確認してください。";
   if (status === 429) return "APIの利用上限またはレート制限に達しました。OpenAI側の利用状況をご確認ください。";
   if (status >= 500) return "OpenAI APIが一時的に不安定です。少ししてから再試行してください。";
-  return `OpenAI APIエラー (${status})${detail ? `: ${detail}` : ""}`;
+  return `OpenAI APIエラー (${status})。AI設定とモデル名をご確認ください。`;
 }
 
 async function callOpenAiJson({ instruction, input, maxOutputTokens = 700 }) {
@@ -742,8 +741,10 @@ async function callOpenAiJson({ instruction, input, maxOutputTokens = 700 }) {
         store: false,
       }),
       mode: "cors",
+      redirect: "error",
       credentials: "omit",
       cache: "no-store",
+      referrerPolicy: "no-referrer",
       ...(ctrl ? { signal: ctrl.signal } : {}),
     });
   } catch (e) {
@@ -1135,6 +1136,7 @@ async function setupSettings() {
     const file = importJsonInput.files && importJsonInput.files[0];
     if (!file) return;
     try {
+      if (file.size > 32 * 1024 * 1024) throw new Error('バックアップが大きすぎます。');
       const text = await file.text();
       const obj = JSON.parse(text);
       const arr = Array.isArray(obj) ? obj : (Array.isArray(obj.words) ? obj.words : null);

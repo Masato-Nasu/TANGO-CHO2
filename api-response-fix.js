@@ -94,8 +94,10 @@
         },
         body: JSON.stringify(body),
         mode: "cors",
+        redirect: "error",
         credentials: "omit",
         cache: "no-store",
+        referrerPolicy: "no-referrer",
         ...(ctrl ? { signal: ctrl.signal } : {}),
       });
       raw = await res.text();
@@ -117,13 +119,11 @@
       if (typeof __openAiErrorMessage === "function") {
         throw new Error(__openAiErrorMessage(res.status, data, raw));
       }
-      const detail = data?.error?.message || raw || "";
-      throw new Error(`OpenAI APIエラー (${res.status})${detail ? `: ${detail}` : ""}`);
+      throw new Error(`OpenAI APIエラー (${res.status})。AI設定とモデル名をご確認ください。`);
     }
 
     if (data?.status === "failed" || data?.error) {
-      const detail = data?.error?.message || "AIの処理に失敗しました。";
-      throw new Error(detail);
+      throw new Error("AIの処理に失敗しました。AI設定とモデル名をご確認ください。");
     }
 
     return data || {};
@@ -173,7 +173,7 @@
 
     if (!outputText) {
       const refusal = extractRefusal(data);
-      if (refusal) throw new Error(`AIが応答できませんでした: ${refusal}`);
+      if (refusal) throw new Error("AIが応答できませんでした。別の入力でお試しください。");
       if (data?.status === "incomplete" || reason) throw new Error(friendlyIncompleteMessage(reason));
       throw new Error("AIから本文が返りませんでした。接続テストを行い、もう一度お試しください。");
     }

@@ -281,16 +281,16 @@
   <script src="bank_enja.js"></script>
   <script src="vocab_pool.js"></script>
   <script src="tangocho2-storage-shim.js?v=0.2.0"></script>
-  <script src="script.js?v=48.0.11"></script>
-  <script src="api-response-fix.js?v=48.0.8"></script>
+  <script src="script.js?v=48.0.12"></script>
+  <script src="api-response-fix.js?v=48.0.9"></script>
   <script src="tangocho2-behavior.js?v=0.3.1"></script>
   <script src="tangocho2-grammar.js?v=0.1.1"></script>
   <script src="tangocho2-beginner-bank.js?v=1"></script>
   <script src="tangocho2-commute.js?v=0.9.6"></script>
-  <script src="tangocho2-notifications.js?v=0.4.2"></script>
+  <script src="tangocho2-notifications.js?v=0.4.3"></script>
   <script src="tangocho2-word-tap.js?v=0.2.2"></script>
   <script src="tangocho2-study-time.js?v=0.2.0"></script>
-  <script src="tangocho2-backup.js?v=0.13.0"></script>
+  <script src="tangocho2-backup.js?v=0.13.1"></script>
   <script src="tangocho2-spelling.js?v=0.7.1"></script>
   <script>
     document.querySelectorAll("[data-back-to-list]").forEach(button => {
@@ -298,7 +298,7 @@
     });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js?v=0.42.9", { updateViaCache: 'none' })
+        navigator.serviceWorker.register("./service-worker.js?v=0.42.10", { updateViaCache: 'none' })
           .then(reg => reg.update()).catch(console.error);
       });
     }

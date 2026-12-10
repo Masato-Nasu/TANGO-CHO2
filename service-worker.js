@@ -1,6 +1,6 @@
 /* TANGO-CHO2 Service Worker */
 const CACHE_PREFIX = 'tango-cho2-cache-';
-const CACHE_NAME = `${CACHE_PREFIX}v0.42.9`;
+const CACHE_NAME = `${CACHE_PREFIX}v0.42.10`;
 
 const CORE_ASSETS = [
   "./",
@@ -11,17 +11,17 @@ const CORE_ASSETS = [
   "./tangocho2-theme.css?v=0.3.0",
   "./tangocho2-layout-fix.css?v=0.7.1",
   "./tangocho2-storage-shim.js?v=0.2.0",
-  "./script.js?v=48.0.11",
-  "./api-response-fix.js?v=48.0.8",
+  "./script.js?v=48.0.12",
+  "./api-response-fix.js?v=48.0.9",
   "./tangocho2-example-sync.js?v=0.4.0",
   "./tangocho2-behavior.js?v=0.3.1",
   "./tangocho2-grammar.js?v=0.1.1",
   "./tangocho2-beginner-bank.js?v=1",
   "./tangocho2-commute.js?v=0.9.6",
-  "./tangocho2-notifications.js?v=0.4.2",
+  "./tangocho2-notifications.js?v=0.4.3",
   "./tangocho2-word-tap.js?v=0.2.2",
   "./tangocho2-study-time.js?v=0.2.0",
-  "./tangocho2-backup.js?v=0.13.0",
+  "./tangocho2-backup.js?v=0.13.1",
   "./tangocho2-spelling.js?v=0.7.1",
   "./manifest.json",
   "./share-target.html",
@@ -40,7 +40,8 @@ const CORE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(CORE_ASSETS);
+    const scope = self.registration.scope;
+    await cache.addAll(CORE_ASSETS.map(asset => new Request(new URL(asset, scope).href, {credentials:"omit",cache:"reload"})));
     await self.skipWaiting();
   })());
 });
@@ -54,31 +55,47 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  if (event.request.method !== "GET" || event.request.headers.has("Authorization")) return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  // Only cache known public app assets, including the dynamically loaded study modules.
+  const relative = url.pathname.slice(scope.pathname.length);
+  const shell = relative === "" || relative === "index.html" ? "index.html" : relative === "share-target.html" ? "share-target.html" : null;
+  const publicAsset = CORE_ASSETS.some(asset => {
+    const known = new URL(asset, scope);
+    return known.pathname === url.pathname && known.search === url.search;
+  }) || /^tangocho2-[a-z0-9-]+\.js$/.test(relative) && /^\?v=[a-zA-Z0-9.-]+$/.test(url.search);
+  const cacheable = response => response.ok && !response.redirected &&
+    !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "") &&
+    !response.headers.has("Authorization") && !response.headers.has("Set-Cookie");
   const accept = event.request.headers.get("accept") || "";
   const isNav = event.request.mode === "navigate" || accept.includes("text/html");
   const isAppCode = url.origin === self.location.origin && /\.(?:js|css|json|svg)$/.test(url.pathname);
+  if (!publicAsset && !(isNav && shell)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    if (isNav) {
-      try {
-        const fresh = await fetch(event.request, { cache: "no-store" });
-        if (fresh && fresh.ok) cache.put("./index.html", fresh.clone());
-        return fresh;
-      } catch (_) {
-        return (await cache.match("./index.html")) || Response.error();
+    if (isNav && shell) {
+      const canonical = new URL(shell, scope).href;
+      // Shared text stays in the navigation URL; never cache or send its query to the server.
+      if (shell === "share-target.html") {
+        const cached = await cache.match(canonical);
+        if (cached) return cached;
       }
+      try {
+        const fresh = await fetch(canonical, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (fresh && cacheable(fresh)) await cache.put(canonical, fresh.clone()).catch(() => {});
+        if (fresh && fresh.ok) return fresh;
+      } catch (_) {}
+      return (await cache.match(canonical)) || (shell === "index.html" && await cache.match(scope.href)) || Response.error();
     }
 
     if (isAppCode) {
       try {
         const fresh = await fetch(event.request, { cache: "no-store" });
-        if (fresh && fresh.ok) cache.put(event.request, fresh.clone());
+        if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone()).catch(() => {});
         return fresh;
       } catch (_) {
         return (await cache.match(event.request)) || Response.error();
@@ -90,7 +107,7 @@ self.addEventListener("fetch", (event) => {
 
     try {
       const fresh = await fetch(event.request);
-      if (fresh && fresh.ok) cache.put(event.request, fresh.clone());
+      if (fresh && cacheable(fresh)) await cache.put(event.request, fresh.clone()).catch(() => {});
       return fresh;
     } catch (_) {
       return Response.error();

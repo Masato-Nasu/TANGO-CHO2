@@ -42,7 +42,10 @@
   function serviceUrl(raw){const u=new URL(raw);if(u.protocol!=='https:'||!u.hostname.endsWith('.workers.dev')||u.username||u.password||u.port)throw new Error('デプロイ時に表示されたhttps://…workers.devを入力してください。');return u.origin;}
   async function api(path,{method='GET',body,auth=false}={}){
     const headers={};if(body)headers['Content-Type']='application/json';if(auth)headers.Authorization=`Bearer ${state.token}`;
-    const response=await fetch(state.server+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+    // Never attach a registration token to a malformed stored URL or a redirect.
+    const origin=serviceUrl(state.server);
+    if(state.server!==origin||!/^\/(?:config|subscriptions(?:\/[a-zA-Z0-9-]+(?:\/test)?)?)$/.test(path))throw new Error('通知の接続先を確認してください。');
+    const response=await fetch(origin+path,{method,headers,body:body?JSON.stringify(body):undefined,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
     let data={};try{data=await response.json();}catch{}
     if(!response.ok){
       const error = new Error(data.error||'通知サーバーへ接続できませんでした。');
