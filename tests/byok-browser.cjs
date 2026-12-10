@@ -56,8 +56,14 @@ const fixture='test-only-fixture-key';
   console.log('PASS: current app, strict Responses schema, redirect refused, raw error hidden, existing key and vocabulary retained, backup excludes key');
   const offline=await browser.newContext({serviceWorkers:'allow'});
   await offline.route(/^https:\/\//,r=>r.abort());
-  const p=await offline.newPage();await p.goto(url);
-  await p.waitForFunction(async()=>navigator.serviceWorker.controller&& (await caches.keys()).includes('tango-cho2-cache-v0.42.10'),{},{timeout:30000});
+  const p=await offline.newPage();p.on('console',m=>{if(m.type()==='error')console.log('OFFLINE_FIXTURE_CONSOLE',m.text().slice(0,200));});p.on('requestfailed',r=>console.log('OFFLINE_FIXTURE_REQUEST_FAILED',new URL(r.url()).pathname,r.failure()?.errorText));await p.goto(url);
+  await p.waitForFunction(async()=>{
+    const reg=await navigator.serviceWorker.getRegistration();
+    const controller=navigator.serviceWorker.controller;
+    if(!reg||!controller||reg.active?.state!=='activated'||!controller.scriptURL.endsWith('service-worker.js?v=0.42.10'))return false;
+    const cache=await caches.open('tango-cho2-cache-v0.42.10');
+    return !!(await cache.match(new URL('index.html',location.href).href));
+  },{},{timeout:30000});
   await p.evaluate(()=>fetch('private.json',{headers:{Authorization:'Bearer fixture'}}).then(r=>r.text()));
   await p.evaluate(()=>fetch('private.json').then(r=>r.text()));
   const keys=await p.evaluate(async()=>{const c=await caches.open('tango-cho2-cache-v0.42.10');return (await c.keys()).map(r=>r.url);});
