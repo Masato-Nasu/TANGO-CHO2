@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createECDH,randomBytes} from 'node:crypto';
 import webpush from 'web-push';
-import worker,{notificationSlot,validSubscription,deliver,send,normalizeTimes} from './worker.mjs';
+import worker,{notificationSlot,validSubscription,deliver,send,normalizeTimes,makeBurstLimiter} from './worker.mjs';
 function env(){
  const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
  const keys=webpush.generateVAPIDKeys();
@@ -58,4 +58,55 @@ test('Custom schedule update is authenticated, persists, replaces old times and 
  await deliver(e,Date.parse('2026-11-03T21:00:00Z'),transport);await deliver(e,Date.parse('2026-11-03T21:00:00Z'),transport);assert.equal(calls.length,1);
  await deliver(e,Date.parse('2026-11-04T13:05:00Z'),transport);assert.equal(calls.length,2);
  await worker.fetch(req(url,'DELETE',null,credentials.token),e);assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM schedules').get().n,0);e.db.close();
+});
+
+test('bounded JSON parsing rejects bad media type, non-object JSON, invalid UTF-8 and oversized streaming bodies without writes',async()=>{
+ const e=env();
+ const raw=(body,type='application/json',extra={})=>new Request('https://example.workers.dev/subscriptions',{method:'POST',headers:{Origin:e.ALLOWED_ORIGIN,'Content-Type':type,...extra},body,duplex:'half'});
+ for(const [body,type,status] of [['null','application/json',400],['[]','application/json',400],['{','application/json',400],['{}','text/application/json',415],[new Uint8Array([0xff]),'application/json',400],['{}','application/jsonx',415]]){
+   assert.equal((await worker.fetch(raw(body,type),e)).status,status);
+ }
+ assert.equal((await worker.fetch(raw('{}','application/json',{'Content-Length':'5001'}),e)).status,413);
+ let cancelled=false;
+ const stream=new ReadableStream({pull(c){c.enqueue(new Uint8Array(3000));},cancel(){cancelled=true;}});
+ assert.equal((await worker.fetch(raw(stream),e)).status,413);assert.equal(cancelled,true);
+ assert.equal((await worker.fetch(raw(JSON.stringify({padding:'あ'.repeat(1800)})),e)).status,413);
+ assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM subscriptions').get().n,0);
+ const s=sub();const credential=await(await worker.fetch(req('/subscriptions','POST',{subscription:{...s,extra:'not stored'},times:['08:45']}),e)).json();
+ const url='/subscriptions/'+credential.id;
+ assert.deepEqual(JSON.parse(e.db.prepare('SELECT subscription FROM subscriptions').get().subscription),s);
+ const badPut=new Request('https://example.workers.dev'+url,{method:'PUT',headers:{Origin:e.ALLOWED_ORIGIN,Authorization:'Bearer '+credential.token,'Content-Type':'text/plain'},body:'{"times":["09:00"]}'});
+ assert.equal((await worker.fetch(badPut,e)).status,415);
+ assert.equal((await worker.fetch(req(url,'PUT',{times:['09:00'],padding:'あ'.repeat(400)},credential.token),e)).status,413);
+ assert.deepEqual((await(await worker.fetch(req(url,'GET',null,credential.token),e)).json()).times,['08:45']);
+ e.db.close();
+});
+test('bounded per-isolate limiter expires entries and does not grow without bound',()=>{
+ let now=0;const allow=makeBurstLimiter({limit:2,windowMs:100,maxEntries:2,clock:()=>now});
+ assert(allow('a'));assert(allow('a'));assert(!allow('a'));assert(allow('b'));assert(!allow('c'));
+ now=100;assert(allow('c'));assert(allow('a'));
+});
+test('authenticated test delivery is throttled without changing scheduled slots',async()=>{
+ const e=env(),s=sub(),credentials=await(await worker.fetch(req('/subscriptions','POST',s),e)).json();
+ const url='/subscriptions/'+credentials.id+'/test',oldFetch=globalThis.fetch;let calls=0;
+ try{
+  globalThis.fetch=async()=>{calls++;return new Response('',{status:201});};
+  assert.equal((await worker.fetch(req(url,'POST'),e)).status,401);
+  assert.equal((await worker.fetch(req(url,'POST',null,credentials.token),e)).status,200);
+  assert.equal((await worker.fetch(req(url,'POST',null,credentials.token),e)).status,429);
+  assert.equal(calls,1);assert.equal(e.db.prepare('SELECT last_slot FROM subscriptions').get().last_slot,'');
+ }finally{globalThis.fetch=oldFetch;e.db.close();}
+});
+test('invalid push destinations are refused before any transport call',async()=>{
+ const e=env();let n=0;
+ await assert.rejects(send({...sub(),endpoint:'https://invalid.example/'},e,'test',async()=>{n++;}),/Invalid push subscription/);
+ assert.equal(n,0);e.db.close();
+});
+test('registration bursts are limited for the same Cloudflare client address',async()=>{
+ const e=env();
+ for(let i=0;i<13;i++){
+  const r=new Request('https://example.workers.dev/subscriptions',{method:'POST',headers:{Origin:e.ALLOWED_ORIGIN,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},body:'{}'});
+  assert.equal((await worker.fetch(r,e)).status,i<12?400:429);
+ }
+ assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM subscriptions').get().n,0);e.db.close();
 });
