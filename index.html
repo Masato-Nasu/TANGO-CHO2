@@ -298,7 +298,7 @@
     });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js?v=0.42.9", { updateViaCache: 'none' })
+        navigator.serviceWorker.register("./service-worker.js?v=0.42.10", { updateViaCache: 'none' })
           .then(reg => reg.update()).catch(console.error);
       });
     }
