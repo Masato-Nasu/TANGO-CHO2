@@ -55,14 +55,15 @@ const fixture='test-only-fixture-key';
   assert.deepEqual(errors,[]);await context.close();
   console.log('PASS: current app, strict Responses schema, redirect refused, raw error hidden, existing key and vocabulary retained, backup excludes key');
   const offline=await browser.newContext({serviceWorkers:'allow'});
-  await offline.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await offline.route(/^https:\/\//,r=>r.abort());
   const p=await offline.newPage();await p.goto(url);
   await p.waitForFunction(async()=>navigator.serviceWorker.controller&& (await caches.keys()).includes('tango-cho2-cache-v0.42.10'),{},{timeout:30000});
   await p.evaluate(()=>fetch('private.json',{headers:{Authorization:'Bearer fixture'}}).then(r=>r.text()));
   await p.evaluate(()=>fetch('private.json').then(r=>r.text()));
   const keys=await p.evaluate(async()=>{const c=await caches.open('tango-cho2-cache-v0.42.10');return (await c.keys()).map(r=>r.url);});
   assert(!keys.some(k=>k.includes('private.json')));
-  await offline.setOffline(true);await p.reload();await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-tc2-boot'));assert.equal(await p.title(),'TANGO-CHO2');
+  assert(keys.some(k=>k===url+'index.html'));assert(keys.some(k=>k===url));
+  await offline.setOffline(true);await p.goto(url);await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-tc2-boot'));assert.equal(await p.title(),'TANGO-CHO2');
   await offline.close();
   console.log('PASS: real PWA cache excludes private requests; current app opens offline');
  }finally{if(browser)await browser.close();server.close();}
