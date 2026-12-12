@@ -37,7 +37,7 @@ const fixture='test-only-fixture-key';
   });
   await page.addInitScript(key=>{
    if(!localStorage.getItem('tangoCho2Words'))localStorage.setItem('tangoCho2Words',JSON.stringify([{id:'1',word:'accountable',meaning:'責任がある',status:'fuzzy'}]));
-   if(!localStorage.getItem('tangoCho2SecurityFixture')){localStorage.setItem('tangoChoOpenAiApiKey',key);localStorage.setItem('tangoCho2SecurityFixture','1');}
+   if(!localStorage.getItem('tangoCho2SecurityFixture')){localStorage.setItem('tangoChoOpenAiApiKey',key);localStorage.setItem('tangoChoOpenAiModel','gpt-5-mini');localStorage.setItem('tangoCho2SecurityFixture','1');}
   },fixture);
   await page.goto(url);
   await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-tc2-boot'));
@@ -46,7 +46,7 @@ const fixture='test-only-fixture-key';
   const call=()=>page.evaluate(async()=>{try{return await callOpenAiJson({instruction:'Return JSON',input:'test',responseSchema:{type:'object',properties:{ok:{type:'boolean'}},required:['ok'],additionalProperties:false}})}catch(e){return {error:e.message}}});
   assert.deepEqual(await call(),{ok:true});
   assert.equal(calls.length,1);assert.equal(calls[0].headers.authorization,'Bearer '+fixture);
-  assert.equal(calls[0].headers.referer,undefined);assert.equal(calls[0].body.store,false);assert.equal(calls[0].body.text.format.strict,true);
+  assert.equal(calls[0].headers.referer,undefined);assert.equal(calls[0].body.store,false);assert.equal(calls[0].body.model,'gpt-6-luna');assert.equal(calls[0].body.reasoning.effort,'none');assert.equal(calls[0].body.text.format.strict,true);
   mode='redirect';assert.equal(typeof (await call()).error,'string');assert.equal(redirectTargets,0);
   mode='error';const error=await call();assert.equal(typeof error.error,'string');assert(!error.error.includes(fixture));assert(!error.error.includes('PRIVATE_UPSTREAM'));
   assert.equal(await page.evaluate(()=>localStorage.getItem('tangoCho2Words')),initial);

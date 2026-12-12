@@ -52,7 +52,7 @@
     try {
       return {
         apiKey: String(localStorage.getItem(OPENAI_API_KEY_KEY) || "").trim(),
-        model: String(localStorage.getItem(OPENAI_MODEL_KEY) || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+        model: normalizeOpenAiModel(localStorage.getItem(OPENAI_MODEL_KEY)),
         level: String(localStorage.getItem(OPENAI_LEVEL_KEY) || "adult").trim() || "adult",
       };
     } catch (_) {
@@ -63,7 +63,7 @@
   function normalize(raw) {
     return {
       apiKey: String(raw?.apiKey || "").trim(),
-      model: String(raw?.model || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+      model: normalizeOpenAiModel(raw?.model),
       level: String(raw?.level || "adult").trim() || "adult",
     };
   }
@@ -125,7 +125,7 @@
   getOpenAiModel = function () {
     const field = document.getElementById("aiModel");
     const typed = String(field?.value || "").trim();
-    return typed || memory.model || legacy().model || DEFAULT_OPENAI_MODEL;
+    return normalizeOpenAiModel(typed || memory.model || legacy().model);
   };
 
   getAiLevel = function () {
@@ -187,7 +187,7 @@
     async function persist(showMessage = true) {
       const value = {
         apiKey: String(apiKeyEl?.value || "").trim(),
-        model: String(modelEl?.value || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+        model: normalizeOpenAiModel(modelEl?.value),
         level: String(levelEl?.value || "adult").trim() || "adult",
       };
       const oldText = saveBtn?.textContent || "設定を保存";

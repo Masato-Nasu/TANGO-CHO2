@@ -4,7 +4,12 @@ const APP_VERSION = "v48.0.1-byok";
 const OPENAI_API_KEY_KEY = "tangoChoOpenAiApiKey"; // legacy localStorage key (migration/fallback)
 const OPENAI_MODEL_KEY = "tangoChoOpenAiModel";
 const OPENAI_LEVEL_KEY = "tangoChoAiLevel";
-const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
+const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
+// Migrate only the retired default and its snapshot. Preserve custom active models.
+function normalizeOpenAiModel(value) {
+  const model = String(value || "").trim();
+  return !model || /^(?:gpt-5-mini|gpt-5-mini-2025-08-07)$/i.test(model) ? DEFAULT_OPENAI_MODEL : model;
+}
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 
 // API settings are stored in IndexedDB first. This avoids localStorage quota
@@ -583,7 +588,7 @@ function __readLegacyAiSettings() {
   try {
     return {
       apiKey: String(localStorage.getItem(OPENAI_API_KEY_KEY) || "").trim(),
-      model: String(localStorage.getItem(OPENAI_MODEL_KEY) || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+      model: normalizeOpenAiModel(localStorage.getItem(OPENAI_MODEL_KEY)),
       level: String(localStorage.getItem(OPENAI_LEVEL_KEY) || "adult").trim() || "adult",
     };
   } catch (_) {
@@ -594,7 +599,7 @@ function __readLegacyAiSettings() {
 function __normalizeAiSettings(raw) {
   return {
     apiKey: String(raw?.apiKey || "").trim(),
-    model: String(raw?.model || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+    model: normalizeOpenAiModel(raw?.model),
     level: String(raw?.level || "adult").trim() || "adult",
   };
 }
@@ -664,8 +669,7 @@ function getOpenAiApiKey() {
 function getOpenAiModel() {
   const field = document.getElementById("aiModel");
   const fromField = String(field?.value || "").trim();
-  if (fromField) return fromField;
-  return __aiSettingsMemory.model || __readLegacyAiSettings().model || DEFAULT_OPENAI_MODEL;
+  return normalizeOpenAiModel(fromField || __aiSettingsMemory.model || __readLegacyAiSettings().model);
 }
 
 function getAiLevel() {
@@ -709,6 +713,7 @@ function __parseAiJson(text) {
 
 function __openAiErrorMessage(status, data, text) {
   if (status === 401) return "APIキーが正しくありません。AI設定を確認してください。";
+  if (status === 404) return "このAIモデルは利用できません。AI設定でモデル名を変更してください。";
   if (status === 403) return "このAPIキーではモデルを利用できません。権限またはモデル名を確認してください。";
   if (status === 429) return "APIの利用上限またはレート制限に達しました。OpenAI側の利用状況をご確認ください。";
   if (status >= 500) return "OpenAI APIが一時的に不安定です。少ししてから再試行してください。";
@@ -738,6 +743,7 @@ async function callOpenAiJson({ instruction, input, maxOutputTokens = 700 }) {
         instructions: instruction,
         input,
         max_output_tokens: maxOutputTokens,
+        ...(/^(?:gpt-6-luna|gpt-6\.1-terra)$/i.test(model) ? { reasoning: { effort: "none" } } : {}),
         store: false,
       }),
       mode: "cors",
@@ -1035,7 +1041,7 @@ async function setupSettings() {
 
   async function persistAiSettings(showMessage = true) {
     const key = String(apiKeyEl?.value || "").trim();
-    const model = String(modelEl?.value || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL;
+    const model = normalizeOpenAiModel(modelEl?.value);
     const level = String(levelEl?.value || "adult").trim() || "adult";
     const previousText = saveBtn?.textContent || "設定を保存";
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "保存中…"; }
@@ -1077,7 +1083,7 @@ async function setupSettings() {
     try {
       await saveAiSettingsToDevice({
         apiKey: "",
-        model: String(modelEl?.value || DEFAULT_OPENAI_MODEL).trim() || DEFAULT_OPENAI_MODEL,
+        model: normalizeOpenAiModel(modelEl?.value),
         level: String(levelEl?.value || "adult").trim() || "adult",
       });
       if (apiKeyEl) apiKeyEl.value = "";

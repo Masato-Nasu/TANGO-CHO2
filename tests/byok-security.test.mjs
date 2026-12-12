@@ -15,6 +15,8 @@ test('real active Responses helper uses only fixed HTTPS, no redirects, no crede
  const init=calls[0].init;
  assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');assert.equal(init.cache,'no-store');assert.equal(init.referrerPolicy,'no-referrer');
  assert.equal(JSON.parse(init.body).store,false);
+ assert.equal(JSON.parse(init.body).model,"gpt-6-luna");
+ assert.equal(JSON.parse(init.body).reasoning.effort,"none");
  fake.fetch=async()=>new Response(JSON.stringify({status:'failed',error:{message:'PRIVATE_UPSTREAM'}}));
  await assert.rejects(fake.window.callOpenAiJson({instruction:'fixture',input:'private'}),e=>!e.message.includes('PRIVATE_UPSTREAM'));
  fake.fetch=async()=>new Response(JSON.stringify({output:[{content:[{text:'{"ok":true}'}]}]}));
@@ -46,4 +48,13 @@ test('notification client validates stored endpoint before attaching token and r
  assert.equal(calls[0].init.redirect,'error');assert.equal(calls[0].init.credentials,'omit');assert.equal(calls[0].init.cache,'no-store');assert.equal(calls[0].init.referrerPolicy,'no-referrer');
  for(const bad of ['https://evil.invalid','https://example.workers.dev/extra','http://example.workers.dev','https://user@example.workers.dev']){state.server=bad;await assert.rejects(call('/subscriptions/fixture-id/test',{method:'POST',auth:true}));}
  assert.equal(calls.length,1);
+});
+
+test('retired saved default migrates without overriding custom models',()=>{
+ const src=source('script.js');
+ const ctx=vm.createContext({});
+ const normalize=vm.runInContext(src.match(/const DEFAULT_OPENAI_MODEL = [^;]+;/)[0]+'\n'+src.match(/function normalizeOpenAiModel\(value\) \{[\s\S]*?\n\}/)[0]+'\nnormalizeOpenAiModel',ctx);
+ for(const model of ['', 'gpt-5-mini','gpt-5-mini-2025-08-07'])assert.equal(normalize(model),'gpt-6-luna');
+ assert.equal(normalize('gpt-6.1-terra'),'gpt-6.1-terra');
+ assert.match(src,/normalizeOpenAiModel\(raw\?\.model\)/);
 });
