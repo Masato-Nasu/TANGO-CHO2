@@ -25,8 +25,8 @@ test('real active Responses helper uses only fixed HTTPS, no redirects, no crede
 test('base helper and public cache generation use matching security options',()=>{
  const src=source('script.js'),html=source('index.html'),sw=source('service-worker.js');
  assert.match(src,/redirect: "error",\s*credentials: "omit",\s*cache: "no-store",\s*referrerPolicy: "no-referrer"/);
- assert.match(html,/service-worker\.js\?v=0\.42\.11/);
- for(const p of ['script.js?v=48.0.13','api-response-fix.js?v=48.0.10','tangocho2-notifications.js?v=0.4.3','tangocho2-backup.js?v=0.13.1']){assert(html.includes(p));assert(sw.includes(p));}
+ assert.match(html,/service-worker\.js\?v=0\.42\.10/);
+ for(const p of ['script.js?v=48.0.12','api-response-fix.js?v=48.0.9','tangocho2-notifications.js?v=0.4.3','tangocho2-backup.js?v=0.13.1']){assert(html.includes(p));assert(sw.includes(p));}
 });
 test('service worker ignores authenticated, cross-app, unknown and non-GET requests; does not cache private responses',async()=>{
  const handlers={},writes=[],cache={match:async()=>undefined,put:async(...args)=>writes.push(args)};
@@ -35,9 +35,9 @@ test('service worker ignores authenticated, cross-app, unknown and non-GET reque
  const ctx=vm.createContext({URL,Response,fetch:async()=>response,caches:{open:async()=>cache},self:{location:{origin:new URL(scope).origin},registration:{scope},addEventListener:(name,cb)=>handlers[name]=cb}});
  vm.runInContext(source('service-worker.js'),ctx);
  function dispatch(url,options){let promise;handlers.fetch({request:new Request(url,options),respondWith:p=>promise=p});return promise;}
- for(const [url,opts] of [[scope+'script.js?v=48.0.13',{headers:{Authorization:'Bearer fixture'}}],['https://masato-nasu.github.io/OTHER/file.js',{}],[scope+'not-public.json',{}],[scope+'script.js?v=48.0.13',{method:'POST'}]])assert.equal(dispatch(url,opts),undefined);
- response=new Response('private',{headers:{'Cache-Control':'private, no-store'}});await dispatch(scope+'script.js?v=48.0.13',{});assert.equal(writes.length,0);
- response=new Response('public');await dispatch(scope+'script.js?v=48.0.13',{});assert.equal(writes.length,1);
+ for(const [url,opts] of [[scope+'script.js?v=48.0.12',{headers:{Authorization:'Bearer fixture'}}],['https://masato-nasu.github.io/OTHER/file.js',{}],[scope+'not-public.json',{}],[scope+'script.js?v=48.0.12',{method:'POST'}]])assert.equal(dispatch(url,opts),undefined);
+ response=new Response('private',{headers:{'Cache-Control':'private, no-store'}});await dispatch(scope+'script.js?v=48.0.12',{});assert.equal(writes.length,0);
+ response=new Response('public');await dispatch(scope+'script.js?v=48.0.12',{});assert.equal(writes.length,1);
 });
 test('notification client validates stored endpoint before attaching token and rejects redirects',async()=>{
  const src=source('tangocho2-notifications.js');const urlFn=src.match(/  function serviceUrl\(raw\)\{[^\n]+\}/)[0];const fn=src.slice(src.indexOf('  async function api('),src.indexOf('  function recoverRegistration'));
