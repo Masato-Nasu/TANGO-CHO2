@@ -82,7 +82,8 @@
 
     // GPT-5 family models otherwise default to a larger reasoning budget.
     // For dictionary tasks, minimal reasoning leaves room for the visible JSON answer.
-    if (isGpt5Family(model)) body.reasoning = { effort: "minimal" };
+    if (/^(?:gpt-6-luna|gpt-6\.1-terra)$/i.test(model)) body.reasoning = { effort: "none" };
+    else if (isGpt5Family(model)) body.reasoning = { effort: "minimal" };
 
     let res, raw;
     try {
@@ -135,7 +136,8 @@
     const apiKey = typeof getOpenAiApiKey === "function" ? getOpenAiApiKey() : "";
     if (!apiKey) throw new Error("⚙️ AI設定でOpenAI APIキーを入力してください。");
 
-    const model = typeof getOpenAiModel === "function" ? getOpenAiModel() : "";
+    const selected = typeof getOpenAiModel === "function" ? getOpenAiModel() : "";
+    const model = /^(?:gpt-5-mini|gpt-5-mini-2025-08-07)$/i.test(selected) ? "gpt-6-luna" : selected;
     if (!model) throw new Error("AIモデル名を入力してください。");
 
     const requested = Math.max(200, Number(maxOutputTokens) || 700);
