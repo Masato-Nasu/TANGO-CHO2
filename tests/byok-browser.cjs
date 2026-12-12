@@ -3,6 +3,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
 const root=path.resolve(__dirname,'..'),prefix='/TANGO-CHO2/';
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.txt':'text/plain','.png':'image/png'};
 const fixture='test-only-fixture-key';
+async function waitForServiceWorker(page,url){
+ const cacheName='tango-cho2-cache-v0.42.10';
+ const deadline=Date.now()+30000;
+ while(Date.now()<deadline){
+  const ready=await page.evaluate(async({cacheName,url})=>{
+   const reg=await navigator.serviceWorker.getRegistration();
+   const controller=navigator.serviceWorker.controller;
+   if(reg?.active?.state!=='activated'||!controller?.scriptURL.endsWith('service-worker.js?v=0.42.10'))return false;
+   const cache=await caches.open(cacheName);
+   return (await cache.keys()).some(request=>request.url===url+'index.html');
+  },{cacheName,url});
+  if(ready)return cacheName;
+  // Playwright 1.56.1 treats an async waitForFunction predicate as a truthy Promise.
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ assert.fail('The Service Worker did not activate and precache the app shell.');
+}
 (async()=>{
  const server=http.createServer((req,res)=>{
   let p=new URL(req.url,'http://localhost').pathname;
@@ -57,16 +74,10 @@ const fixture='test-only-fixture-key';
   const offline=await browser.newContext({serviceWorkers:'allow'});
   await offline.route(/^https:\/\//,r=>r.abort());
   const p=await offline.newPage();p.on('console',m=>{if(m.type()==='error')console.log('OFFLINE_FIXTURE_CONSOLE',m.text().slice(0,200));});p.on('requestfailed',r=>console.log('OFFLINE_FIXTURE_REQUEST_FAILED',new URL(r.url()).pathname,r.failure()?.errorText));await p.goto(url);
-  await p.waitForFunction(async()=>{
-    const reg=await navigator.serviceWorker.getRegistration();
-    const controller=navigator.serviceWorker.controller;
-    if(!reg||!controller||reg.active?.state!=='activated'||!controller.scriptURL.endsWith('service-worker.js?v=0.42.10'))return false;
-    const cache=await caches.open('tango-cho2-cache-v0.42.10');
-    return !!(await cache.match(new URL('index.html',location.href).href));
-  },{},{timeout:30000});
-  await p.evaluate(()=>fetch('private.json',{headers:{Authorization:'Bearer fixture'}}).then(r=>r.text()));
-  await p.evaluate(()=>fetch('private.json').then(r=>r.text()));
-  const keys=await p.evaluate(async()=>{const c=await caches.open('tango-cho2-cache-v0.42.10');return (await c.keys()).map(r=>r.url);});
+  const cacheName=await waitForServiceWorker(p,url);
+  assert.equal(await p.evaluate(()=>fetch('private.json',{headers:{Authorization:'Bearer fixture'}}).then(r=>r.text())),'PRIVATE_FIXTURE');
+  assert.equal(await p.evaluate(()=>fetch('private.json').then(r=>r.text())),'PRIVATE_FIXTURE');
+  const keys=await p.evaluate(async name=>{const c=await caches.open(name);return (await c.keys()).map(r=>r.url);},cacheName);
   assert(!keys.some(k=>k.includes('private.json')));
   assert(keys.some(k=>k===url+'index.html'), 'Missing canonical shell; local fixture cache paths: '+keys.map(k=>new URL(k).pathname).join(', '));assert(keys.some(k=>k===url));
   await offline.setOffline(true);await p.goto(url);await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-tc2-boot'));assert.equal(await p.title(),'TANGO-CHO2');
