@@ -1,6 +1,6 @@
 /* TANGO-CHO2 Service Worker */
 const CACHE_PREFIX = 'tango-cho2-cache-';
-const CACHE_NAME = `${CACHE_PREFIX}v0.42.10`;
+const CACHE_NAME = `${CACHE_PREFIX}v0.42.11`;
 
 const CORE_ASSETS = [
   "./",
@@ -11,8 +11,8 @@ const CORE_ASSETS = [
   "./tangocho2-theme.css?v=0.3.0",
   "./tangocho2-layout-fix.css?v=0.7.1",
   "./tangocho2-storage-shim.js?v=0.2.0",
-  "./script.js?v=48.0.12",
-  "./api-response-fix.js?v=48.0.9",
+  "./script.js?v=48.0.13",
+  "./api-response-fix.js?v=48.0.10",
   "./tangocho2-example-sync.js?v=0.4.0",
   "./tangocho2-behavior.js?v=0.3.1",
   "./tangocho2-grammar.js?v=0.1.1",

@@ -1,6 +1,23 @@
 /* TANGO-CHO v48.0.5: OpenAI Responses API fix + persistent BYOK storage */
 (() => {
   const RESPONSES_URL = "https://api.openai.com/v1/responses";
+  let lastCspBlock = 0;
+  document.addEventListener("securitypolicyviolation", (event) => {
+    if (event.effectiveDirective !== "connect-src" || event.disposition === "report") return;
+    try {
+      if (new URL(event.blockedURI).origin === new URL(RESPONSES_URL).origin) lastCspBlock = Date.now();
+    } catch (_) {}
+  });
+  function connectionError(error, started) {
+    if (error?.name === "AbortError") {
+      const failure = new Error("AIへの接続がタイムアウトしました（AI_TIMEOUT）。通信状態を確認してください。");
+      failure.code = "AI_TIMEOUT";
+      return failure;
+    }
+    if (lastCspBlock >= started) return new Error("CSPによりOpenAI APIへの接続が拒否されました（CSP connect-src）。");
+    if (navigator.onLine === false) return new Error("端末がオフラインです（OFFLINE）。通信状態を確認してください。");
+    return new Error("OpenAI APIへの通信に失敗しました（HTTP応答なし）。CORS・CSP・DNS・TLS・通信制限などが考えられます。");
+  }
 
   // Ask the browser to keep this origin's storage persistent when supported.
   // TANGO-CHO stores the BYOK API key in IndexedDB, so this reduces the chance
@@ -86,6 +103,7 @@
     else if (isGpt5Family(model)) body.reasoning = { effort: "minimal" };
 
     let res, raw;
+    const started = Date.now();
     try {
       res = await fetch(RESPONSES_URL, {
         method: "POST",
@@ -103,12 +121,9 @@
       });
       raw = await res.text();
     } catch (e) {
-      if (e?.name === "AbortError") {
-        const error = new Error("AIへの接続がタイムアウトしました。通信状態をご確認ください。");
-        error.code = "AI_TIMEOUT";
-        throw error;
-      }
-      throw new Error("AIへ接続できませんでした。通信状態、APIキー、ブラウザの制限をご確認ください。");
+      // CSP events may be delivered just after fetch rejects.
+      if (e?.name !== "AbortError") await new Promise(resolve => setTimeout(resolve, 0));
+      throw connectionError(e, started);
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -123,8 +138,9 @@
       throw new Error(`OpenAI APIエラー (${res.status})。AI設定とモデル名をご確認ください。`);
     }
 
+    if (!data || typeof data !== "object") throw new Error("OpenAI APIからJSON応答が返りませんでした（HTTP " + res.status + "）。");
     if (data?.status === "failed" || data?.error) {
-      throw new Error("AIの処理に失敗しました。AI設定とモデル名をご確認ください。");
+      throw new Error("AIの処理が失敗しました（HTTP " + res.status + " / failed）。AI設定を確認してください。");
     }
 
     return data || {};
@@ -135,6 +151,7 @@
 
     const apiKey = typeof getOpenAiApiKey === "function" ? getOpenAiApiKey() : "";
     if (!apiKey) throw new Error("⚙️ AI設定でOpenAI APIキーを入力してください。");
+    if (/\s/.test(apiKey)) throw new Error("APIキーに空白や改行が含まれています。入力内容を確認してください。");
 
     const selected = typeof getOpenAiModel === "function" ? getOpenAiModel() : "";
     const model = /^(?:gpt-5-mini|gpt-5-mini-2025-08-07)$/i.test(selected) ? "gpt-6-luna" : selected;
@@ -158,7 +175,7 @@
 
     // A reasoning model can consume the output budget before producing visible text.
     // Retry once with a larger allowance when that happens.
-    if (!outputText && (data?.status === "incomplete" || reason)) {
+    if (reason === "max_output_tokens" && firstLimit < 6000) {
       const retryLimit = Math.min(6000, Math.max(2400, firstLimit * 2));
       data = await requestOnce({
         apiKey,
@@ -173,6 +190,7 @@
       reason = incompleteReason(data);
     }
 
+    if (data?.status === "incomplete" || reason) throw new Error(friendlyIncompleteMessage(reason));
     if (!outputText) {
       const refusal = extractRefusal(data);
       if (refusal) throw new Error("AIが応答できませんでした。別の入力でお試しください。");
@@ -180,8 +198,12 @@
       throw new Error("AIから本文が返りませんでした。接続テストを行い、もう一度お試しください。");
     }
 
-    if (typeof __parseAiJson === "function") return __parseAiJson(outputText);
-    return JSON.parse(outputText);
+    try {
+      if (typeof __parseAiJson === "function") return __parseAiJson(outputText);
+      return JSON.parse(outputText);
+    } catch (_) {
+      throw new Error("OpenAI APIには接続できましたが、AI応答がJSON形式ではありません（HTTP 2xx / INVALID_JSON）。");
+    }
   }
 
   // Replace the original API helper before DOMContentLoaded handlers use it.
