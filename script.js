@@ -711,13 +711,25 @@ function __parseAiJson(text) {
   throw new Error("AIの応答を読み取れませんでした。もう一度お試しください。");
 }
 
-function __openAiErrorMessage(status, data, text) {
-  if (status === 401) return "APIキーが正しくありません。AI設定を確認してください。";
-  if (status === 404) return "このAIモデルは利用できません。AI設定でモデル名を変更してください。";
-  if (status === 403) return "このAPIキーではモデルを利用できません。権限またはモデル名を確認してください。";
-  if (status === 429) return "APIの利用上限またはレート制限に達しました。OpenAI側の利用状況をご確認ください。";
-  if (status >= 500) return "OpenAI APIが一時的に不安定です。少ししてから再試行してください。";
-  return `OpenAI APIエラー (${status})。AI設定とモデル名をご確認ください。`;
+// Never show the provider's raw message: it can contain credentials or input.
+function __openAiErrorMessage(status, data) {
+  const code = data?.error?.code;
+  const safeCodes = ["invalid_api_key", "insufficient_quota", "rate_limit_exceeded", "model_not_found", "unsupported_parameter", "unsupported_value", "invalid_type", "missing_required_parameter", "invalid_request_error", "context_length_exceeded", "billing_hard_limit_reached", "organization_usage_limit_exceeded", "project_budget_exceeded", "server_error", "service_unavailable"];
+  const param = data?.error?.param;
+  const safeParams = ["model", "reasoning", "reasoning.effort", "max_output_tokens", "input", "instructions", "text", "text.format", "text.format.schema", "store"];
+  const details = [`HTTP ${Number(status) || "不明"}`];
+  if (safeCodes.includes(code)) details.push(code);
+  if (safeParams.includes(param)) details.push(param);
+  let hint;
+  if (status === 401 || code === "invalid_api_key") hint = "APIキーが正しくないか失効しています。OpenAIのAPIキーを確認してください。";
+  else if (status === 403) hint = "APIキーのプロジェクト権限・利用可能モデルを確認してください。";
+  else if (status === 404 || code === "model_not_found") hint = "モデル名、プロジェクトのモデル利用権限を確認してください。";
+  else if (["insufficient_quota","billing_hard_limit_reached","organization_usage_limit_exceeded","project_budget_exceeded"].includes(code)) hint = "API残高・予算・利用上限を確認してください。ChatGPTの契約とは別です。";
+  else if (status === 429) hint = "APIのレート制限です。少し待つかOpenAIの利用上限を確認してください。";
+  else if (status === 400 || status === 422) hint = "APIリクエストの形式またはモデル設定が拒否されました。";
+  else if (status >= 500) hint = "OpenAI APIの一時的な障害です。時間をおいて再試行してください。";
+  else hint = "OpenAI APIがリクエストを拒否しました。";
+  return `${hint}（${details.join(" / ")}）`;
 }
 
 async function callOpenAiJson({ instruction, input, maxOutputTokens = 700 }) {
@@ -997,7 +1009,6 @@ async function setupSettings() {
   const apiKeyEl = document.getElementById("openAiApiKey");
   const modelEl = document.getElementById("aiModel");
   const levelEl = document.getElementById("aiLevel");
-  const toggleBtn = document.getElementById("toggleApiKeyBtn");
   const saveBtn = document.getElementById("saveAiSettingsBtn");
   const testBtn = document.getElementById("testAiBtn");
   const clearBtn = document.getElementById("clearAiKeyBtn");
@@ -1064,12 +1075,6 @@ async function setupSettings() {
     }
   }
 
-  toggleBtn?.addEventListener("click", () => {
-    if (!apiKeyEl) return;
-    const show = apiKeyEl.type === "password";
-    apiKeyEl.type = show ? "text" : "password";
-    toggleBtn.textContent = show ? "隠す" : "表示";
-  });
 
   saveBtn?.addEventListener("click", () => { void persistAiSettings(true); });
   modelEl?.addEventListener("change", updateConnBadge);
@@ -1112,7 +1117,7 @@ async function setupSettings() {
       const result = await callOpenAiJson({
         instruction: "Return only valid JSON, with no markdown.",
         input: 'Return exactly {"ok":true}.',
-        maxOutputTokens: 200,
+        maxOutputTokens: 256,
       });
       if (result?.ok === true) setSettingsMsg("接続できました。AI機能を利用できます。", "ok");
       else setSettingsMsg("接続はできましたが、応答形式を確認できませんでした。", "err");
